@@ -47,7 +47,7 @@ try {
     typeof __firebase_config !== 'undefined'
       ? JSON.parse(__firebase_config)
       : {
-          apiKey: "AIzaSyBLTnkmoLO-04-fR890aNN-RoHRWAww_Rc",
+          apiKey: "AIzaSyBLTnkmoLO-04-fR89OaNN-RoHRWAww_Rc",
           authDomain: "retem-33c90.firebaseapp.com",
           projectId: "retem-33c90",
           storageBucket: "retem-33c90.firebasestorage.app",
