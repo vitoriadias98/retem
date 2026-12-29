@@ -345,6 +345,7 @@ export default function App() {
   const [iosInfo, setIosInfo] = useState({ isIOS: false, isStandalone: false });
   const [user, setUser] = useState(null);
   const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'synced' | 'offline'
+  const [syncError, setSyncError] = useState('');
   const isRemoteUpdate = useRef(false);
 
   const [data, setData] = useState(() => {
@@ -361,6 +362,7 @@ export default function App() {
   useEffect(() => {
     if (!auth) {
       setSyncStatus('offline');
+      setSyncError('Firebase não inicializou.');
       return;
     }
 
@@ -371,8 +373,10 @@ export default function App() {
         } else {
           await signInAnonymously(auth);
         }
+        setSyncError('');
       } catch (err) {
         console.error('Erro na autenticação de sincronização:', err);
+        setSyncError(err?.code || err?.message || 'Erro de autenticação');
         setSyncStatus('offline');
       }
     };
@@ -413,6 +417,7 @@ export default function App() {
       },
       (err) => {
         console.error('Erro no listener de sincronização:', err);
+        setSyncError(err?.code || err?.message || 'Erro ao ler nuvem');
         setSyncStatus('offline');
       }
     );
@@ -452,6 +457,7 @@ export default function App() {
         setSyncStatus('synced');
       } catch (err) {
         console.error('Erro ao sincronizar na nuvem:', err);
+        setSyncError(err?.code || err?.message || 'Erro ao salvar');
         setSyncStatus('offline');
       }
     };
@@ -620,6 +626,11 @@ export default function App() {
                 ? 'Seus erros e flashcards ficam sincronizados entre dispositivos.'
                 : 'Seus dados estão salvos neste navegador. Exporte para backup.'}
             </p>
+            {syncError && (
+              <p className="mt-1.5 text-[10px] text-[#991B1B] font-mono break-all bg-[#FEE2E2] px-2 py-1 rounded-lg">
+                Detalhe: {syncError}
+              </p>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
