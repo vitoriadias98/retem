@@ -37,18 +37,26 @@ import { getFirestore, doc, getDoc, setDoc, onSnapshot } from 'firebase/firestor
 // ==========================================
 // CLOUD SYNC INITIALIZATION
 // ==========================================
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'retem-default-app';
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'retem-33c90';
 let firebaseApp = null;
 let db = null;
 let auth = null;
 
 try {
-  if (typeof __firebase_config !== 'undefined') {
-    const firebaseConfig = JSON.parse(__firebase_config);
-    firebaseApp = initializeApp(firebaseConfig);
-    db = getFirestore(firebaseApp);
-    auth = getAuth(firebaseApp);
-  }
+  const firebaseConfig =
+    typeof __firebase_config !== 'undefined'
+      ? JSON.parse(__firebase_config)
+      : {
+          apiKey: "AIzaSyBLTnkmoLO-04-fR890aNN-RoHRWAww_Rc",
+          authDomain: "retem-33c90.firebaseapp.com",
+          projectId: "retem-33c90",
+          storageBucket: "retem-33c90.firebasestorage.app",
+          messagingSenderId: "131829801183",
+          appId: "1:131829801183:web:8bea777339600dd6c5496a",
+        };
+  firebaseApp = initializeApp(firebaseConfig);
+  db = getFirestore(firebaseApp);
+  auth = getAuth(firebaseApp);
 } catch (err) {
   console.error('Erro ao inicializar sincronização na nuvem:', err);
 }
