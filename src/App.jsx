@@ -1017,6 +1017,8 @@ function DashboardView({
 function ImportPDFView({ data, setData, onGoToNotebook }) {
   const fileInputRef = useRef(null);
   const [pdfName, setPdfName] = useState('');
+  const [pdfFile, setPdfFile] = useState(null);
+  const [isExtractingPDFKey, setIsExtractingPDFKey] = useState(false);
   const [rawText, setRawText] = useState('');
   const [examTitle, setExamTitle] = useState('');
   const [oficialKey, setOficialKey] = useState('A B C D E');
@@ -1181,15 +1183,82 @@ Retorne um JSON com:
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setPdfFile(file);
     setPdfName(file.name);
     if (!examTitle) {
       setExamTitle(file.name.replace(/\.pdf$/i, ''));
     }
     setRawText(
-      `[Simulador de Leitura Local] Arquivo selecionado: ${file.name} (${Math.round(
+      `Arquivo carregado: ${file.name} (${Math.round(
         file.size / 1024
-      )} KB).\n\nComo este app roda 100% no navegador (sem backend pago), você pode:\n1. Preencher o Gabarito Oficial vs. Suas Respostas ao lado para filtrar automaticamente os números que você errou.\n2. Colar o enunciado das questões erradas no formulário abaixo para gerar automaticamente o Caderno de Erros + Flashcard!`
+      )} KB).\n\n1. Clique em "Extrair Gabarito do PDF (IA)" para buscar o gabarito nas últimas páginas.\n2. Em seguida, envie a foto do seu cartão resposta no botão "Ler foto do cartão" ao lado.\n3. Clique em "Filtrar Erros e Gerar Flashcards" para corrigir automaticamente!`
     );
+  };
+
+  const handleExtractAnswerKeyFromPDF = async () => {
+    if (!pdfFile) {
+      setFeedback({ type: 'error', msg: 'Selecione primeiro o PDF da prova.' });
+      return;
+    }
+
+    setIsExtractingPDFKey(true);
+    setFeedback({ type: 'success', msg: 'Procurando o gabarito oficial nas últimas páginas do PDF...' });
+
+    try {
+      const base64Data = await fileToBase64(pdfFile);
+      const apiKey = '';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: 'Analise este PDF de prova. O gabarito oficial geralmente está localizado nas ÚLTIMAS PÁGINAS do documento. Encontre o gabarito oficial completo e retorne APENAS a sequência de letras corretas (A, B, C, D ou E) em ordem numérica da questão 1 até a última, separadas por espaço. Exemplo: A C B D E. Não inclua números nem explicações.',
+              },
+              {
+                inlineData: {
+                  mimeType: pdfFile.type || 'application/pdf',
+                  data: base64Data,
+                },
+              },
+            ],
+          },
+        ],
+      };
+
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json();
+      const extractedText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = extractedText.toUpperCase().replace(/[^A-E\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+      if (cleaned) {
+        setOficialKey(cleaned);
+        setFeedback({
+          type: 'success',
+          msg: `Gabarito oficial extraído das últimas páginas! Agora envie a foto do seu cartão resposta ao lado (se ainda não enviou) e clique em Filtrar Erros.`,
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          msg: 'Não encontrei um gabarito oficial claro nas últimas páginas deste PDF. Você pode preencher manualmente.',
+        });
+      }
+    } catch (err) {
+      console.error('Erro ao extrair gabarito do PDF:', err);
+      setFeedback({
+        type: 'error',
+        msg: 'Não foi possível ler o gabarito do PDF agora. Tente novamente ou preencha manualmente.',
+      });
+    } finally {
+      setIsExtractingPDFKey(false);
+    }
   };
 
   const parseAnswers = (str) =>
@@ -1372,6 +1441,27 @@ Retorne um JSON com:
             </p>
             <p className="text-xs text-[#78716C] mt-1">Processamento local rápido e privado</p>
           </div>
+
+          {pdfFile && (
+            <button
+              type="button"
+              onClick={handleExtractAnswerKeyFromPDF}
+              disabled={isExtractingPDFKey}
+              className="w-full py-2.5 rounded-xl bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] text-xs font-semibold transition flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {isExtractingPDFKey ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Extraindo gabarito das últimas páginas...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Extrair Gabarito do PDF (IA)
+                </>
+              )}
+            </button>
+          )}
 
           {rawText && (
             <textarea
