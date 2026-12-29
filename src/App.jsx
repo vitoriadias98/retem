@@ -1215,7 +1215,7 @@ Retorne um JSON com:
             role: 'user',
             parts: [
               {
-                text: 'Analise este PDF de prova. O gabarito oficial geralmente está localizado nas ÚLTIMAS PÁGINAS do documento. Encontre o gabarito oficial completo e retorne APENAS a sequência de letras corretas (A, B, C, D ou E) em ordem numérica da questão 1 até a última, separadas por espaço. Exemplo: A C B D E. Não inclua números nem explicações.',
+                text: 'Analise este PDF de prova. O gabarito oficial está localizado nas ÚLTIMAS PÁGINAS (geralmente com o título "Respostas e Gabarito"). IGNORE páginas de "CARTÃO-RESPOSTA" em branco e IGNORE porcentagens de alternativas (ex: "A: 88% B: 12%"). Se o gabarito estiver no formato "Q: 1 - R: A", extraia apenas a letra após "R:". Retorne APENAS a sequência de letras corretas (A, B, C, D ou E) em ordem numérica da questão 1 até a última, separadas por espaço. Exemplo: A B E C A. Não inclua números nem explicações.',
               },
               {
                 inlineData: {
