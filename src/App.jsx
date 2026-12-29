@@ -1025,6 +1025,11 @@ function ImportPDFView({ data, setData, onGoToNotebook }) {
   const [myAnswers, setMyAnswers] = useState('A C C A E');
   const [feedback, setFeedback] = useState(null);
 
+  // Separate answer-key file (PDF or image) for Medgrupo/Medsmart-style sheets with percentages
+  const keyFileInputRef = useRef(null);
+  const [keyFileName, setKeyFileName] = useState('');
+  const [keyFile, setKeyFile] = useState(null);
+
   // Manual quick-add single wrong question
   const [manualTopic, setManualTopic] = useState('Pediatria');
   const [manualStem, setManualStem] = useState('');
@@ -1069,7 +1074,7 @@ function ImportPDFView({ data, setData, onGoToNotebook }) {
             role: 'user',
             parts: [
               {
-                text: 'Você é um leitor óptico (OMR) de cartões de resposta de prova. Analise a imagem e retorne APENAS a sequência de letras marcadas (A, B, C, D ou E) em ordem numérica, separadas por espaço. Exemplo de resposta: A C B D E. Se alguma questão estiver em branco ou ilegível, ignore ou use X.',
+                text: 'Você é um leitor óptico (OMR) de cartões de resposta do Medgrupo em 3 colunas (1-34, 35-68, 69-102). Leia coluna por coluna, ignorando linhas totalmente em branco (use X se não houver bolha preenchida). Retorne APENAS a sequência de letras marcadas (A, B, C, D, E ou X) separadas por espaço.',
               },
               {
                 inlineData: {
@@ -1196,16 +1201,20 @@ Retorne um JSON com:
   };
 
   const handleExtractAnswerKeyFromPDF = async () => {
-    if (!pdfFile) {
-      setFeedback({ type: 'error', msg: 'Selecione primeiro o PDF da prova.' });
+    const sourceFile = keyFile || pdfFile;
+    if (!sourceFile) {
+      setFeedback({ type: 'error', msg: 'Selecione primeiro o PDF da prova ou o arquivo/foto do gabarito.' });
       return;
     }
 
     setIsExtractingPDFKey(true);
-    setFeedback({ type: 'success', msg: 'Procurando o gabarito oficial nas últimas páginas do PDF...' });
+    setFeedback({
+      type: 'success',
+      msg: 'Extraindo o gabarito oficial e ignorando percentuais de acertos dos alunos...',
+    });
 
     try {
-      const base64Data = await fileToBase64(pdfFile);
+      const base64Data = await fileToBase64(sourceFile);
       const apiKey = '';
       const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
@@ -1215,11 +1224,19 @@ Retorne um JSON com:
             role: 'user',
             parts: [
               {
-                text: 'Analise este PDF de prova. O gabarito oficial está localizado nas ÚLTIMAS PÁGINAS (geralmente com o título "Respostas e Gabarito"). IGNORE páginas de "CARTÃO-RESPOSTA" em branco e IGNORE porcentagens de alternativas (ex: "A: 88% B: 12%"). Se o gabarito estiver no formato "Q: 1 - R: A", extraia apenas a letra após "R:". Retorne APENAS a sequência de letras corretas (A, B, C, D ou E) em ordem numérica da questão 1 até a última, separadas por espaço. Exemplo: A B E C A. Não inclua números nem explicações.',
+                text: `Você é um extrator de gabarito oficial de provas (como Medgrupo / Medsmart).
+O arquivo contém o gabarito nas últimas páginas (ou uma foto/recorte de "Respostas e Gabarito").
+
+REGRAS CRÍTICAS:
+1. IGNORE COMPLETAMENTE qualquer percentual ou estatística de alunos (ex.: "A: 88% B: 12%", "C: 64%", "100%", "99%").
+2. IGNORE páginas de "CARTÃO-RESPOSTA" em branco ou com bolinhas.
+3. Procure linhas no formato "Q: 1 - R: A", "Q: 2 - R: B", "1 - A", etc. A resposta oficial é SEMPRE a letra após "R:" (NUNCA a letra que acompanha um "%").
+4. Retorne APENAS a sequência das letras corretas (A, B, C, D ou E) em ordem numérica da questão 1 até a última, separadas por espaço.
+Exemplo de saída válida: A B E C A B C`,
               },
               {
                 inlineData: {
-                  mimeType: pdfFile.type || 'application/pdf',
+                  mimeType: sourceFile.type || 'application/pdf',
                   data: base64Data,
                 },
               },
@@ -1236,25 +1253,30 @@ Retorne um JSON com:
 
       const result = await response.json();
       const extractedText = result?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      const cleaned = extractedText.toUpperCase().replace(/[^A-E\s]/g, ' ').replace(/\s+/g, ' ').trim();
+      const cleaned = extractedText
+        .replace(/[A-E]\s*:\s*\d+\s*%/gi, ' ')
+        .toUpperCase()
+        .replace(/[^A-E\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 
       if (cleaned) {
         setOficialKey(cleaned);
         setFeedback({
           type: 'success',
-          msg: `Gabarito oficial extraído das últimas páginas! Agora envie a foto do seu cartão resposta ao lado (se ainda não enviou) e clique em Filtrar Erros.`,
+          msg: `Gabarito oficial extraído sem os percentuais! Confira em "Gabarito Oficial (A–E)" e clique em Filtrar Erros.`,
         });
       } else {
         setFeedback({
           type: 'error',
-          msg: 'Não encontrei um gabarito oficial claro nas últimas páginas deste PDF. Você pode preencher manualmente.',
+          msg: 'Não consegui isolar o gabarito oficial. Dica: envie apenas um print/recorte das páginas "Respostas e Gabarito" ou cole o texto daquelas páginas.',
         });
       }
     } catch (err) {
       console.error('Erro ao extrair gabarito do PDF:', err);
       setFeedback({
         type: 'error',
-        msg: 'Não foi possível ler o gabarito do PDF agora. Tente novamente ou preencha manualmente.',
+        msg: 'Não foi possível ler o gabarito agora. Tente enviar um print/PDF só das últimas páginas ou preencha manualmente.',
       });
     } finally {
       setIsExtractingPDFKey(false);
@@ -1452,7 +1474,7 @@ Retorne um JSON com:
               {isExtractingPDFKey ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Extraindo gabarito das últimas páginas...
+                  Extraindo gabarito (ignorando %)...
                 </>
               ) : (
                 <>
@@ -1462,6 +1484,45 @@ Retorne um JSON com:
               )}
             </button>
           )}
+
+          {/* Optional dedicated answer-key file (PDF/print of last pages) */}
+          <div className="pt-2 border-t border-[#EAE5DC] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-[#57534E]">
+                Gabarito separado (opcional — PDF ou foto das últimas páginas)
+              </span>
+              <button
+                type="button"
+                onClick={() => keyFileInputRef.current?.click()}
+                className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-[#FAF8F5] hover:bg-[#F1ECE3] border border-[#E5DFD5] text-[#292524] transition"
+              >
+                {keyFileName ? 'Trocar gabarito' : 'Enviar gabarito'}
+              </button>
+              <input
+                ref={keyFileInputRef}
+                type="file"
+                accept=".pdf,image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  setKeyFile(f);
+                  setKeyFileName(f.name);
+                }}
+              />
+            </div>
+            {keyFile && (
+              <button
+                type="button"
+                onClick={handleExtractAnswerKeyFromPDF}
+                disabled={isExtractingPDFKey}
+                className="w-full py-2 rounded-xl bg-[#EEF4EF] hover:bg-[#DFECE1] text-[#23472B] text-xs font-semibold transition flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Extrair do arquivo de gabarito ({keyFileName})
+              </button>
+            )}
+          </div>
 
           {rawText && (
             <textarea
